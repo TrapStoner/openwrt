@@ -10,6 +10,11 @@ case "$FIRMWARE" in
 	gl.inet,gl-be6500)
 		caldata_extract "0:art" 0x1000 0x20000
 		;;
+	tplink,archer-be550-v2)
+		# the block header carries length 0xf800 and the 16-bit word
+		# XOR over exactly this window is 0xffff
+		caldata_extract "0:ART" 0x1000 0xf800
+		;;
 	gl.inet,gl-be9300)
 		# 0xf800 bytes, as GL firmware extracts (ftm.conf ap-mi01.6,
 		# offset 4096, length of the board-id BDF): the block header
@@ -24,6 +29,10 @@ case "$FIRMWARE" in
 	case "$board" in
 	gl.inet,gl-be6500)
 		caldata_extract "0:art" 0x58800 0x18800
+		;;
+	tplink,archer-be550-v2)
+		# dual-MAC cal block, 0x27800 long, 16-bit word XOR is 0xffff
+		caldata_extract "0:ART" 0x58800 0x27800
 		;;
 	gl.inet,gl-be9300)
 		# dualmac QCN9274: cal block is 0x27800 long (verified

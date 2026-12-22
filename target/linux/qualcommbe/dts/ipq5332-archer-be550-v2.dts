@@ -4,9 +4,10 @@
  * TP-Link Archer BE550 v2
  *
  * IPQ5332 SoC with a QCN9224 for 5 and 6 GHz, 1 GiB DDR and 128 MiB
- * SPI-NAND. The console, the SPI-NAND (read-only), the buttons and
- * Ethernet are described so far. Wi-Fi, USB and the LED controller are
- * still missing.
+ * SPI-NAND. The console, the SPI-NAND (read-only), the buttons, Ethernet
+ * and the 5 and 6 GHz Wi-Fi on the QCN9224 are described so far. The
+ * 2.4 GHz radio inside the SoC does not start yet. USB and the LED
+ * controller are still missing.
  *
  * Ethernet is wired the other way round from GL-BE6500 and GL-BE9300:
  * PPE port 1 goes to the RTL8221B 2.5G WAN PHY and PPE port 2 goes to the
@@ -35,19 +36,51 @@
 
 	/*
 	 * The SoC dtsi already reserves the bootloader, sbl, tz, smem and
-	 * wcss regions at the same addresses as the stock firmware. Only the
-	 * TZ application region is missing there.
-	 *
-	 * Stock also reserves m3_dump, q6_etr_dump, q6_caldb, mlo_global_mem,
-	 * qcn9224_pcie1 and a DMA pool. They stay out until Wi-Fi is added,
-	 * because nothing uses them yet. The dtsi q6_region (0x2b00000) is
-	 * larger than on stock (0x2300000) and overlaps the stock m3_dump at
-	 * 0x4cc00000, so it has to shrink at that point.
+	 * wcss regions at the same addresses as the stock firmware. The rest
+	 * of the map below is the stock one. q6_region is made smaller at the
+	 * bottom of this file.
 	 */
 	reserved-memory {
 		/* TZ application region, as on stock */
-		tzapp@49b00000 {
+		tzapp: tzapp@49b00000 {
 			reg = <0x0 0x49b00000 0x0 0x00600000>;
+			no-map;
+		};
+
+		/*
+		 * Host DDR for the Q6 user PD and its board data. It overlaps
+		 * the tail of q6_region on purpose. The Q6 images end below
+		 * 0x4b500000, and stock states the same address as qcom,bdf-addr.
+		 * The kernel logs "OVERLAP DETECTED" for it and carries on.
+		 */
+		q6_host_ddr: host-ddr@4b500000 {
+			reg = <0x0 0x4b500000 0x0 0x01700000>;
+			no-map;
+		};
+
+		m3_dump: m3-dump@4cc00000 {
+			reg = <0x0 0x4cc00000 0x0 0x00100000>;
+			no-map;
+		};
+
+		q6_etr: q6-etr-dump@4cd00000 {
+			reg = <0x0 0x4cd00000 0x0 0x00100000>;
+			no-map;
+		};
+
+		q6_caldb: q6-caldb@4ce00000 {
+			reg = <0x0 0x4ce00000 0x0 0x00500000>;
+			no-map;
+		};
+
+		mlo_mem: mlo-global-mem@4db00000 {
+			reg = <0x0 0x4db00000 0x0 0x01200000>;
+			no-map;
+		};
+
+		/* Host DDR for the QCN9224 on PCIe, same address as stock */
+		qcn9224_host_ddr: qcn9224-host-ddr@51f00000 {
+			reg = <0x0 0x51f00000 0x0 0x03200000>;
 			no-map;
 		};
 	};
@@ -83,14 +116,6 @@
 	};
 };
 
-/*
- * Enabled by default in the SoC dtsi. Keep it off until Wi-Fi is added,
- * otherwise it probes and tries to load the Q6 firmware.
- */
-&q6v5_wcss {
-	status = "disabled";
-};
-
 &blsp1_uart0 {
 	pinctrl-0 = <&serial_0_pins>;
 	pinctrl-names = "default";
@@ -119,6 +144,30 @@
 			function = "qspi_data";
 			drive-strength = <8>;
 			bias-pull-down;
+		};
+	};
+
+	pcie1_default: pcie1-default-state {
+		clkreq-n-pins {
+			pins = "gpio46";
+			function = "pcie1_clk";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		perst-n-pins {
+			pins = "gpio47";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+			output-low;
+		};
+
+		wake-n-pins {
+			pins = "gpio48";
+			function = "pcie1_wake";
+			drive-strength = <8>;
+			bias-pull-up;
 		};
 	};
 };
@@ -409,6 +458,34 @@
 	status = "okay";
 };
 
+&pcie1_phy {
+	status = "okay";
+};
+
+&pcie1 {
+	pinctrl-0 = <&pcie1_default>;
+	pinctrl-names = "default";
+	perst-gpios = <&tlmm 47 GPIO_ACTIVE_LOW>;
+	wake-gpios = <&tlmm 48 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	pcie@0 {
+		/*
+		 * QCN9224 in dual-MAC mode, MAC0 for 5 GHz and MAC1 for
+		 * 6 GHz. Stock selects the board data with board id 0x1019.
+		 */
+		wifi1: pcie@0 {
+			compatible = "pci17cb,1109";
+			reg = <0x00010000 0 0 0 0>;
+			memory-region = <&qcn9224_host_ddr>, <&mlo_mem>;
+			memory-region-names = "host-ddr-mem", "mlo-global-mem";
+			qcom,ath12k-fw-memory-mode = <1>;
+			qcom,board-id = <0x1019>;
+			qcom,num-radios = <2>;
+		};
+	};
+};
+
 /*
  * The bootstrap pins select the XO frequency. Stock uses a 24 MHz xo, so
  * these dividers (the same as on GL-BE6500) give 48 MHz at xo_clk and
@@ -430,4 +507,43 @@
 
 &xo_clk {
 	clock-frequency = <48000000>;
+};
+
+/*
+ * IPQ5332 integrated 2.4 GHz radio. Stock selects board id 0x12 = 18.
+ *
+ * Disabled for now. The secure world refuses to start the Q6 root PD
+ * ("qcom-wcss-secure-pil: wcss_reset failed", -22), with the generic
+ * firmware and with the stock firmware.
+ * The QCN9224 is not linked to this radio through WSI, so it works alone.
+ */
+&wifi0 {
+	firmware-name = "ath12k/IPQ5332/hw1.0/q6_fw1.mdt",
+			"ath12k/IPQ5332/hw1.0/iu_fw.mdt";
+	/* ath12k looks up the user PD image by index 0, so q6-region stays first */
+	memory-region = <&q6_region>, <&q6_host_ddr>, <&m3_dump>, <&q6_caldb>,
+			<&mlo_mem>, <&q6_etr>;
+	memory-region-names = "q6-region", "host-ddr-mem", "m3-dump", "q6-caldb",
+			      "mlo-global-mem", "q6-etr-dump";
+	qcom,board-id = <18>;
+	qcom,rproc = <&q6v5_wcss>;
+	status = "disabled";
+};
+
+&q6v5_wcss {
+	firmware-name = "ath12k/IPQ5332/hw1.0/q6_fw0.mdt";
+	qcom,bootargs_smem = <507>;
+	qcom,bootargs_version = <2>;
+	upd-firmware-names = "ath12k/IPQ5332/hw1.0/q6_fw1.mdt";
+	status = "disabled";
+};
+
+/*
+ * The SoC dtsi makes q6_region 0x2b00000 (43 MiB), sized for the RDP
+ * reference board. Stock uses 0x2300000 (35 MiB), which ends at 0x4cc00000
+ * where m3-dump starts. At the dtsi size it would overlap m3-dump, q6-etr-dump
+ * and q6-caldb.
+ */
+&q6_region {
+	reg = <0x0 0x4a900000 0x0 0x02300000>;
 };
