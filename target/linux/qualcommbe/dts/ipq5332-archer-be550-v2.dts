@@ -4,15 +4,20 @@
  * TP-Link Archer BE550 v2
  *
  * IPQ5332 SoC with a QCN9224 for 5 and 6 GHz, 1 GiB DDR and 128 MiB
- * SPI-NAND. Only the console, the SPI-NAND (read-only) and the buttons
- * are described so far. Ethernet, Wi-Fi, USB and the LED controller are
+ * SPI-NAND. The console, the SPI-NAND (read-only), the buttons and
+ * Ethernet are described so far. Wi-Fi, USB and the LED controller are
  * still missing.
+ *
+ * Ethernet is wired the other way round from GL-BE6500 and GL-BE9300:
+ * PPE port 1 goes to the RTL8221B 2.5G WAN PHY and PPE port 2 goes to the
+ * RTL8372 switch with the four LAN jacks.
  */
 
 /dts-v1/;
 
 #include <arm64/qcom/ipq5332.dtsi>
 
+#include <dt-bindings/clock/qcom,ipq5332-nsscc.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 
@@ -26,15 +31,6 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
-		/*
-		 * Both options are workarounds. Without the first one the kernel
-		 * hangs in of_platform_sync_state_init and the 30 s watchdog resets
-		 * the board. Without the second one the UART receive path gets
-		 * corrupted, which looks like a clock that clk_disable_unused
-		 * gates. The root causes are not found yet. The stock bootloader
-		 * passes no command line.
-		 */
-		bootargs = "initcall_blacklist=of_platform_sync_state_init clk_ignore_unused";
 	};
 
 	/*
@@ -265,6 +261,152 @@
 			};
 		};
 	};
+};
+
+&mdio {
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	/*
+	 * RTL8221B 2.5G WAN PHY. It answers at address 7 and, as an alias,
+	 * at address 0. Address 1 reads 0xffff. The reset line is GPIO39,
+	 * left out because stock U-Boot has already initialized the PHY.
+	 */
+	phy: ethernet-phy@7 {
+		compatible = "ethernet-phy-id001c.c849";
+		reg = <7>;
+	};
+
+	/*
+	 * RTL8372 switch with the four 2.5G LAN jacks and a 10G SerDes link
+	 * to PPE port 2. There is no reset-gpios (GPIO30 on this board)
+	 * because stock U-Boot leaves the switch initialized when it
+	 * TFTP-boots, and the driver starts from that state.
+	 *
+	 * No SerDes swap flags. GL-BE6500 and GL-BE9300 set all four with
+	 * the same switch. Here that brings the 10G link up but no traffic
+	 * crosses it, and without them everything works.
+	 */
+	rtl837x: ethernet-switch@29 {
+		compatible = "realtek,rtl837x";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		reg = <29>;
+		rtl837x,sds0mode = "10g-kr";
+		gpio-controller;
+		#gpio-cells = <2>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@3 {
+				reg = <3>;
+				label = "cpu";
+				ethernet = <&xgmac2>;
+				phy-mode = "10gbase-r";
+
+				fixed-link {
+					speed = <10000>;
+					full-duplex;
+				};
+			};
+
+			/*
+			 * Jack to switch port mapping, checked by moving one
+			 * cable through all four jacks.
+			 */
+			port@4 {
+				reg = <4>;
+				label = "lan2";
+				phy-mode = "internal";
+			};
+
+			port@5 {
+				reg = <5>;
+				label = "lan1";
+				phy-mode = "internal";
+			};
+
+			port@6 {
+				reg = <6>;
+				label = "lan3";
+				phy-mode = "internal";
+			};
+
+			port@7 {
+				reg = <7>;
+				label = "lan4";
+				phy-mode = "internal";
+			};
+		};
+	};
+};
+
+&qcom_ppe {
+	status = "okay";
+
+	ethernet-ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		/* WAN, RTL8221B at 2.5G */
+		xgmac1: port@1 {
+			reg = <1>;
+			phy-mode = "2500base-x";
+			label = "wan";
+			pcs-handle = <&pcs0_ch0>;
+			phy-handle = <&phy>;
+			clocks = <&nsscc NSS_CC_PORT1_MAC_CLK>,
+				 <&nsscc NSS_CC_PORT1_RX_CLK>,
+				 <&nsscc NSS_CC_PORT1_TX_CLK>;
+			clock-names = "mac",
+				      "rx",
+				      "tx";
+			resets = <&nsscc NSS_CC_PORT1_MAC_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT1_RX_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT1_TX_CLK_ARES>;
+			reset-names = "mac",
+				      "rx",
+				      "tx";
+		};
+
+		/* 10G uplink to the RTL8372 switch */
+		xgmac2: port@2 {
+			reg = <2>;
+			phy-mode = "10gbase-r";
+			label = "lan";
+			pcs-handle = <&pcs1_ch0>;
+			phy-handle = <&rtl837x>;
+			clocks = <&nsscc NSS_CC_PORT2_MAC_CLK>,
+				 <&nsscc NSS_CC_PORT2_RX_CLK>,
+				 <&nsscc NSS_CC_PORT2_TX_CLK>;
+			clock-names = "mac",
+				      "rx",
+				      "tx";
+			resets = <&nsscc NSS_CC_PORT2_MAC_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT2_RX_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT2_TX_CLK_ARES>;
+			reset-names = "mac",
+				      "rx",
+				      "tx";
+
+			fixed-link {
+				speed = <10000>;
+				full-duplex;
+				pause;
+			};
+		};
+	};
+};
+
+&pcs0 {
+	status = "okay";
+};
+
+&pcs1 {
+	status = "okay";
 };
 
 /*

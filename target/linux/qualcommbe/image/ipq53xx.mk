@@ -88,6 +88,7 @@ define Device/tplink_archer-be550-v2
 	# No factory image yet. platform.sh has no case for this board, so
 	# sysupgrade refuses to run on it.
 	IMAGES := sysupgrade.bin
+	DEVICE_PACKAGES := kmod-rtl837x-dsa
 endef
 TARGET_DEVICES += tplink_archer-be550-v2
 
