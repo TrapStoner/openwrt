@@ -90,7 +90,7 @@ define Device/tplink_archer-be550-v2
 	IMAGES := sysupgrade.bin
 	DEVICE_PACKAGES := kmod-ath12k ath12k-firmware-ipq5332 \
 		ath12k-firmware-qcn9274 ipq-wifi-tplink_archer-be550-v2 \
-		kmod-rtl837x-dsa
+		kmod-rtl837x-dsa kmod-leds-tplink-ledbar
 endef
 TARGET_DEVICES += tplink_archer-be550-v2
 
