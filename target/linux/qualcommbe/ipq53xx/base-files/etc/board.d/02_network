@@ -32,6 +32,16 @@ ipq53xx_setup_interfaces()
 		;;
 	tplink,archer-be550-v2)
 		ucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"
+		# Factory MAC: 6 raw bytes in tp_data/default-mac, mounted read-only
+		# by lib/preinit/09_mount_tp_data. LAN uses it, WAN the next one,
+		# as on the stock firmware.
+		lan_mac=$(get_mac_binary "/tmp/tp_data/default-mac" 0)
+		if [ -n "$lan_mac" ]; then
+			wan_mac=$(macaddr_add "$lan_mac" 1)
+			ucidef_set_interface_macaddr "lan" "$lan_mac"
+			ucidef_set_interface_macaddr "wan" "$wan_mac"
+			ucidef_set_label_macaddr "$lan_mac"
+		fi
 		;;
 	*)
 		echo "Unsupported hardware. Network interfaces not initialized"
