@@ -4,10 +4,9 @@
  * TP-Link Archer BE550 v2
  *
  * IPQ5332 SoC with a QCN9224 for 5 and 6 GHz, 1 GiB DDR and 128 MiB
- * SPI-NAND. The console, the SPI-NAND (read-only), the buttons, Ethernet
- * and the 5 and 6 GHz Wi-Fi on the QCN9224 are described so far. The
- * 2.4 GHz radio inside the SoC does not start yet. USB and the LED
- * controller are still missing.
+ * SPI-NAND. The console, the SPI-NAND (read-only), the buttons, Ethernet,
+ * the 5 and 6 GHz Wi-Fi on the QCN9224, the LED bar and USB are described
+ * so far. The 2.4 GHz radio inside the SoC needs the TP-Link Q6 firmware.
  *
  * Ethernet is wired the other way round from GL-BE6500 and GL-BE9300:
  * PPE port 1 goes to the RTL8221B 2.5G WAN PHY and PPE port 2 goes to the
@@ -32,6 +31,18 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
+	};
+
+	/* Stock gpio-led "usb_enabled" on GPIO50, off by default */
+	usb_vbus_5v: regulator-usb-vbus {
+		compatible = "regulator-fixed";
+		regulator-name = "usb_vbus_5v";
+		regulator-min-microvolt = <5000000>;
+		regulator-max-microvolt = <5000000>;
+		gpio = <&tlmm 50 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		regulator-boot-on;
+		regulator-always-on;
 	};
 
 	/*
@@ -546,6 +557,34 @@
 
 &xo_clk {
 	clock-frequency = <48000000>;
+};
+
+&usb {
+	status = "okay";
+};
+
+&usbphy0 {
+	status = "okay";
+};
+
+/*
+ * phy@4b0000 is the PCIe0 and USB3 combo uniphy. The board does not use
+ * PCIe0 (the QCN9224 is on PCIe1), so the existing node becomes the USB
+ * SuperSpeed PHY, as on the GL-BE9300.
+ */
+&pcie0_phy {
+	compatible = "qcom,ipq5332-uniphy-usb-ss-phy";
+
+	clocks = <&gcc GCC_PCIE3X1_PHY_AHB_CLK>,
+		 <&gcc GCC_USB0_PHY_CFG_AHB_CLK>,
+		 <&gcc GCC_USB0_PIPE_CLK>;
+	clock-names = "ahb", "cfg_ahb", "pipe";
+
+	resets = <&gcc GCC_USB0_PHY_BCR>;
+
+	vdd-supply = <&usb_vbus_5v>;
+
+	status = "okay";
 };
 
 /*
