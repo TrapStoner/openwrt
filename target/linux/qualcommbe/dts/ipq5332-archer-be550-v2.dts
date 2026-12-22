@@ -512,9 +512,11 @@
 /*
  * IPQ5332 integrated 2.4 GHz radio. Stock selects board id 0x12 = 18.
  *
- * Disabled for now. The secure world refuses to start the Q6 root PD
- * ("qcom-wcss-secure-pil: wcss_reset failed", -22), with the generic
- * firmware and with the stock firmware.
+ * TrustZone only starts the Q6 root PD with the firmware of TP-Link stock
+ * release 1.3.1 or newer. The generic ath12k-firmware-ipq5332 and the older
+ * stock releases are refused ("qcom-wcss-secure-pil: wcss_reset failed", -22)
+ * or crash the kernel. Without that firmware the probe fails cleanly and only
+ * the 2.4 GHz band is missing, the QCN9224 bands are not affected.
  * The QCN9224 is not linked to this radio through WSI, so it works alone.
  */
 &wifi0 {
@@ -527,7 +529,7 @@
 			      "mlo-global-mem", "q6-etr-dump";
 	qcom,board-id = <18>;
 	qcom,rproc = <&q6v5_wcss>;
-	status = "disabled";
+	status = "okay";
 };
 
 &q6v5_wcss {
@@ -535,7 +537,7 @@
 	qcom,bootargs_smem = <507>;
 	qcom,bootargs_version = <2>;
 	upd-firmware-names = "ath12k/IPQ5332/hw1.0/q6_fw1.mdt";
-	status = "disabled";
+	status = "okay";
 };
 
 /*
