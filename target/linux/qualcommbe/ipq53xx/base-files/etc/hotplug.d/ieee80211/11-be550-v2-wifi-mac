@@ -1,0 +1,27 @@
+[ "$ACTION" = "add" ] || exit 0
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+board=$(board_name)
+
+case "$board" in
+tplink,archer-be550-v2)
+	# Both chips report a placeholder address from the calibration data.
+	# As on the stock firmware, the 2.4 GHz radio gets the factory MAC
+	# minus 1 and the QCN9224 (5 and 6 GHz) the factory MAC minus 2.
+	# wifi-scripts derive the address of the second radio of a phy from
+	# the address of the phy.
+	label_mac=$(get_mac_binary "/tmp/tp_data/default-mac" 0)
+	[ -n "$label_mac" ] || exit 0
+
+	case "$(readlink -f /sys${DEVPATH}/device)" in
+	*/c000000.wifi)
+		macaddr_add "$label_mac" -1 > /sys${DEVPATH}/macaddress
+		;;
+	*/0001:01:00.0)
+		macaddr_add "$label_mac" -2 > /sys${DEVPATH}/macaddress
+		;;
+	esac
+	;;
+esac
