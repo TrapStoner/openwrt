@@ -93,7 +93,7 @@ define Device/tplink_archer-be550-v2
 		kmod-usb-core kmod-usb2 kmod-usb3 kmod-usb-dwc3 \
 		kmod-usb-dwc3-qcom kmod-usb-xhci-hcd kmod-scsi-core \
 		kmod-usb-storage kmod-usb-storage-uas kmod-fs-ext4 usbutils \
-		uboot-envtools
+		uboot-envtools -wpad-basic-mbedtls wpad-mbedtls
 endef
 TARGET_DEVICES += tplink_archer-be550-v2
 
