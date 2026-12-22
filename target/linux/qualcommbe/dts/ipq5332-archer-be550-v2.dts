@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR BSD-3-Clause)
+
+/*
+ * TP-Link Archer BE550 v2
+ *
+ * IPQ5332 SoC with a QCN9224 for 5 and 6 GHz, 1 GiB DDR and 128 MiB
+ * SPI-NAND. Only the console, the SPI-NAND (read-only) and the buttons
+ * are described so far. Ethernet, Wi-Fi, USB and the LED controller are
+ * still missing.
+ */
+
+/dts-v1/;
+
+#include <arm64/qcom/ipq5332.dtsi>
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	model = "TP-Link Archer BE550 v2";
+	compatible = "tplink,archer-be550-v2", "qcom,ipq5332";
+
+	aliases {
+		serial0 = &blsp1_uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/*
+		 * Both options are workarounds. Without the first one the kernel
+		 * hangs in of_platform_sync_state_init and the 30 s watchdog resets
+		 * the board. Without the second one the UART receive path gets
+		 * corrupted, which looks like a clock that clk_disable_unused
+		 * gates. The root causes are not found yet. The stock bootloader
+		 * passes no command line.
+		 */
+		bootargs = "initcall_blacklist=of_platform_sync_state_init clk_ignore_unused";
+	};
+
+	/*
+	 * The SoC dtsi already reserves the bootloader, sbl, tz, smem and
+	 * wcss regions at the same addresses as the stock firmware. Only the
+	 * TZ application region is missing there.
+	 *
+	 * Stock also reserves m3_dump, q6_etr_dump, q6_caldb, mlo_global_mem,
+	 * qcn9224_pcie1 and a DMA pool. They stay out until Wi-Fi is added,
+	 * because nothing uses them yet. The dtsi q6_region (0x2b00000) is
+	 * larger than on stock (0x2300000) and overlaps the stock m3_dump at
+	 * 0x4cc00000, so it has to shrink at that point.
+	 */
+	reserved-memory {
+		/* TZ application region, as on stock */
+		tzapp@49b00000 {
+			reg = <0x0 0x49b00000 0x0 0x00600000>;
+			no-map;
+		};
+	};
+
+	/* Same as stock: polled every 20 ms, active low, no pinctrl needed. */
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <20>;
+
+		button-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&tlmm 29 GPIO_ACTIVE_LOW>;
+		};
+
+		button-wps {
+			label = "wps";
+			linux,code = <KEY_WPS_BUTTON>;
+			gpios = <&tlmm 35 GPIO_ACTIVE_LOW>;
+		};
+
+		button-wifi {
+			label = "wifi";
+			linux,code = <KEY_WLAN>;
+			gpios = <&tlmm 36 GPIO_ACTIVE_LOW>;
+		};
+
+		button-led {
+			label = "ledswitch";
+			linux,code = <KEY_LIGHTS_TOGGLE>;
+			gpios = <&tlmm 24 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+/*
+ * Enabled by default in the SoC dtsi. Keep it off until Wi-Fi is added,
+ * otherwise it probes and tries to load the Q6 firmware.
+ */
+&q6v5_wcss {
+	status = "disabled";
+};
+
+&blsp1_uart0 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&tlmm {
+	/* Same pin configuration as stock */
+	qspi_nand_pins: qspi-nand-state {
+		clock-pins {
+			pins = "gpio13";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+
+		cs-pins {
+			pins = "gpio12";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		data-pins {
+			pins = "gpio8", "gpio9", "gpio10", "gpio11";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+	};
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+&qpic_nand {
+	pinctrl-0 = <&qspi_nand_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		nand-ecc-engine = <&qpic_nand>;
+		/* 4-bit ECC per 512 B, as in the stock DT */
+		nand-ecc-strength = <4>;
+		nand-ecc-step-size = <512>;
+
+		/*
+		 * Winbond W25N01GWZEIG, 128 MiB. The layout is the stock MIBIB
+		 * table and covers the whole flash. All partitions are read-only
+		 * for now, because a wrong write to SBL1, QSEE, APPSBL or ART can
+		 * brick the device.
+		 */
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "0:SBL1";
+				reg = <0x0000000 0x0180000>;
+				read-only;
+			};
+
+			partition@180000 {
+				label = "0:MIBIB";
+				reg = <0x0180000 0x0100000>;
+				read-only;
+			};
+
+			partition@280000 {
+				label = "0:BOOTCONFIG";
+				reg = <0x0280000 0x0080000>;
+				read-only;
+			};
+
+			partition@300000 {
+				label = "0:BOOTCONFIG1";
+				reg = <0x0300000 0x0080000>;
+				read-only;
+			};
+
+			partition@380000 {
+				label = "0:QSEE";
+				reg = <0x0380000 0x0240000>;
+				read-only;
+			};
+
+			partition@5c0000 {
+				label = "0:DEVCFG";
+				reg = <0x05c0000 0x0080000>;
+				read-only;
+			};
+
+			partition@640000 {
+				label = "0:TME";
+				reg = <0x0640000 0x0080000>;
+				read-only;
+			};
+
+			partition@6c0000 {
+				label = "0:CDT";
+				reg = <0x06c0000 0x0080000>;
+				read-only;
+			};
+
+			partition@740000 {
+				label = "0:APPSBLENV";
+				reg = <0x0740000 0x0080000>;
+				read-only;
+			};
+
+			partition@7c0000 {
+				label = "0:APPSBL";
+				reg = <0x07c0000 0x0140000>;
+				read-only;
+			};
+
+			/* Calibration data. The data area starts at offset 0x1000. */
+			partition@900000 {
+				label = "0:ART";
+				reg = <0x0900000 0x0200000>;
+				read-only;
+			};
+
+			partition@b00000 {
+				label = "secure-binary";
+				reg = <0x0b00000 0x0080000>;
+				read-only;
+			};
+
+			/* Stock firmware, slot 0 (UBI: kernel + ubi_rootfs). */
+			partition@b80000 {
+				label = "rootfs";
+				reg = <0x0b80000 0x34c0000>;
+				read-only;
+			};
+
+			/* Empty slot 1: the future OpenWrt target. */
+			partition@4040000 {
+				label = "rootfs_1";
+				reg = <0x4040000 0x34c0000>;
+				read-only;
+			};
+
+			/* UBI/UBIFS with the real MACs and device info. */
+			partition@7500000 {
+				label = "tp_data";
+				reg = <0x7500000 0x0a00000>;
+				read-only;
+			};
+
+			partition@7f00000 {
+				label = "data";
+				reg = <0x7f00000 0x0080000>;
+				read-only;
+			};
+
+			/* sic: TP-Link's spelling of the stock partition name. */
+			partition@7f80000 {
+				label = "reserverd_data";
+				reg = <0x7f80000 0x0080000>;
+				read-only;
+			};
+		};
+	};
+};
+
+/*
+ * The bootstrap pins select the XO frequency. Stock uses a 24 MHz xo, so
+ * these dividers (the same as on GL-BE6500) give 48 MHz at xo_clk and
+ * 24 MHz at xo_board.
+ */
+&ref_48mhz_clk {
+	clock-div = <1>;
+	clock-mult = <1>;
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board {
+	clock-div = <2>;
+	clock-mult = <1>;
+};
+
+&xo_clk {
+	clock-frequency = <48000000>;
+};

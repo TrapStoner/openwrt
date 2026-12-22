@@ -70,6 +70,27 @@ define Device/glinet_gl-be6500
 endef
 TARGET_DEVICES += glinet_gl-be6500
 
+define Device/tplink_archer-be550-v2
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := TP-Link
+	DEVICE_MODEL := Archer BE550
+	DEVICE_VARIANT := v2
+	# When booting from flash, stock U-Boot selects the FIT configuration
+	# named in its environment (config_name=config@BE550_2_0_0). A RAM boot
+	# with bootm uses the default configuration of the FIT instead.
+	DEVICE_DTS_CONFIG := config@BE550_2_0_0
+	SOC := ipq5332
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	# The rootfs_1 partition is 52.75 MiB, leave room for UBI overhead.
+	IMAGE_SIZE := 50m
+	# No factory image yet. platform.sh has no case for this board, so
+	# sysupgrade refuses to run on it.
+	IMAGES := sysupgrade.bin
+endef
+TARGET_DEVICES += tplink_archer-be550-v2
+
 define Device/glinet_gl-be9300
 	$(call Device/FitImage)
 	$(call Device/EmmcImage)
