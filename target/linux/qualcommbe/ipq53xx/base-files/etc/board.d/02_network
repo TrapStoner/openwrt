@@ -68,6 +68,16 @@ ipq53xx_setup_wlan()
 		# hotplug.d/ieee80211/40-gl-wireless-country logs what to do.
 		[ "${#country}" = 2 ] && ucidef_set_country "$country"
 		;;
+	tplink,archer-be550-v2)
+		# Factory country from tp_data/product-info (mounted by
+		# lib/preinit/09_mount_tp_data). Only two letters are accepted,
+		# otherwise the country stays unset. It is a default for new
+		# radio sections, a value set by the user is never overwritten.
+		country=$(sed -n 's/^country:\([A-Za-z][A-Za-z]\)[[:space:]]*$/\1/p' \
+			/tmp/tp_data/product-info 2>/dev/null | head -n 1 |
+			tr '[:lower:]' '[:upper:]')
+		[ "${#country}" = 2 ] && ucidef_set_country "$country"
+		;;
 	esac
 }
 
