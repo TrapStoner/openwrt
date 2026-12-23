@@ -374,19 +374,24 @@
 
 	/*
 	 * RTL8221B 2.5G WAN PHY. It answers at address 7 and, as an alias,
-	 * at address 0. Address 1 reads 0xffff. The reset line is GPIO39,
-	 * left out because stock U-Boot has already initialized the PHY.
+	 * at address 0. Address 1 reads 0xffff. The reset line is GPIO39.
+	 * U-Boot resets the PHY only when it uses the network, so a boot
+	 * from flash starts with an unreset PHY and the kernel must do it.
 	 */
 	phy: ethernet-phy@7 {
 		compatible = "ethernet-phy-id001c.c849";
 		reg = <7>;
+		reset-gpios = <&tlmm 39 GPIO_ACTIVE_LOW>;
+		reset-assert-us = <10000>;
+		reset-deassert-us = <50000>;
 	};
 
 	/*
 	 * RTL8372 switch with the four 2.5G LAN jacks and a 10G SerDes link
-	 * to PPE port 2. There is no reset-gpios (GPIO30 on this board)
-	 * because stock U-Boot leaves the switch initialized when it
-	 * TFTP-boots, and the driver starts from that state.
+	 * to PPE port 2. The reset line is GPIO30. The driver pulses it as
+	 * high, low, high, so it is described as active high here. U-Boot
+	 * resets the switch only when it uses the network, so a boot from
+	 * flash needs the kernel to do it.
 	 *
 	 * No SerDes swap flags. GL-BE6500 and GL-BE9300 set all four with
 	 * the same switch. Here that brings the 10G link up but no traffic
@@ -397,6 +402,7 @@
 		#address-cells = <1>;
 		#size-cells = <0>;
 		reg = <29>;
+		reset-gpios = <&tlmm 30 GPIO_ACTIVE_HIGH>;
 		rtl837x,sds0mode = "10g-kr";
 		gpio-controller;
 		#gpio-cells = <2>;
