@@ -31,6 +31,13 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
+		/*
+		 * TP-Link's U-Boot adds "ubi.mtd=<slot> root=mtd:ubi_rootfs
+		 * rootfstype=squashfs" for the selected slot. The last root=
+		 * wins, so boot the OpenWrt "rootfs" volume through ubiblock
+		 * instead. It is the UBI device 0 of either slot.
+		 */
+		bootargs-append = " root=/dev/ubiblock0_1";
 	};
 
 	/* Stock gpio-led "usb_enabled" on GPIO50, off by default */
@@ -243,9 +250,10 @@
 
 		/*
 		 * Winbond W25N01GWZEIG, 128 MiB. The layout is the stock MIBIB
-		 * table and covers the whole flash. All partitions are read-only
-		 * for now, because a wrong write to SBL1, QSEE, APPSBL or ART can
-		 * brick the device.
+		 * table and covers the whole flash. Only 0:APPSBLENV (the boot
+		 * slot flag) and the two firmware slots rootfs and rootfs_1 are
+		 * writable. Everything else is read-only, because a wrong write
+		 * to SBL1, QSEE, APPSBL or ART can brick the device.
 		 */
 		partitions {
 			compatible = "fixed-partitions";
@@ -303,7 +311,6 @@
 			partition@740000 {
 				label = "0:APPSBLENV";
 				reg = <0x0740000 0x0080000>;
-				read-only;
 			};
 
 			partition@7c0000 {
@@ -325,18 +332,16 @@
 				read-only;
 			};
 
-			/* Stock firmware, slot 0 (UBI: kernel + ubi_rootfs). */
+			/* Slot 0: UBI with the kernel and rootfs volumes. */
 			partition@b80000 {
 				label = "rootfs";
 				reg = <0x0b80000 0x34c0000>;
-				read-only;
 			};
 
-			/* Empty slot 1: the future OpenWrt target. */
+			/* Slot 1: UBI with the kernel and rootfs volumes. */
 			partition@4040000 {
 				label = "rootfs_1";
 				reg = <0x4040000 0x34c0000>;
-				read-only;
 			};
 
 			/* UBI/UBIFS with the real MACs and device info. */
