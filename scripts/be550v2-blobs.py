@@ -24,9 +24,10 @@ What 'prepare' writes below files/lib/firmware/ath12k/:
   IPQ5332/hw1.0/                the Q6 firmware set (q6_fw0, q6_fw1, iu_fw, Data.msc)
   QCN9274/hw2.0/firmware-2.bin  the stock QCN9224 images in the ath12k container
 
-Which releases work: the IPQ5332 Q6 starts only with the firmware of stock
-1.3.1 or newer (Wi-Fi build WLAN.WBE.1.4-01734). Older releases and the generic
-OpenWrt firmware are rejected by the TrustZone of this device.
+Which releases work: 1.3.1 and 1.3.3 (Wi-Fi build WLAN.WBE.1.4-01734). The
+firmware of older releases and of 1.4.1 does not start with this port, although
+1.4.1 carries the same build name. The TrustZone of this device rejects the generic
+OpenWrt firmware for the IPQ5332. Newer releases are untested.
 
 The vendor images are RSA-signed and encrypted. 'prepare' needs the tplink_decrypt
 tool (https://github.com/sidhantgoel/tplink_decrypt), built by you and given with
@@ -64,8 +65,8 @@ Q6_FILES = ("q6_fw0.", "q6_fw1.", "iu_fw.", "Data.msc")
 KNOWN_GOOD_BUILD = "WLAN.WBE.1.4-01734"
 DEFAULT_VERSION = "1.3.3"
 # Pinned stock releases. 'zip' is the sha256 of the download, 'overlay' the sha256 over the files
-# that 'prepare' writes (see overlay_hash). 1.3.1, 1.3.3 and 1.4.1 are the releases whose Q6
-# the TrustZone of this device accepts. A mismatch only warns.
+# that 'prepare' writes (see overlay_hash). The firmware of older releases and of 1.4.1
+# does not start with this port. A mismatch only warns.
 RELEASES = {
     "1.3.1": {
         "url": "https://static.tp-link.com/upload/firmware/2026/202605/20260518/Archer BE550v2_260403.zip",
@@ -242,7 +243,7 @@ def cmd_fetch(args):
         else:
             print(f"{e['name']} ({e['size']}) -> {dest}")
             download(e["url"], dest)
-        warn("this release is not pinned, only 1.3.1, 1.3.3 and 1.4.1 are known to start the Q6")
+        warn("this release is not pinned, use 1.3.1 or 1.3.3. Older releases and 1.4.1 do not work")
         print("sha256", sha256_file(dest), dest.name)
     else:
         dest = pinned_zip(args.version or DEFAULT_VERSION)
@@ -365,8 +366,12 @@ def cmd_prepare(args):
         version = (wifi / "fw_version.txt")
         build = version.read_text(errors="replace") if version.is_file() else ""
         if KNOWN_GOOD_BUILD not in build:
-            print(f"warning: this release does not carry {KNOWN_GOOD_BUILD}. Only stock 1.3.1 or newer"
-                  f" is known to start the IPQ5332 Q6 on this device.", file=sys.stderr)
+            print(f"warning: this release does not carry {KNOWN_GOOD_BUILD}. Only stock 1.3.1 and 1.3.3"
+                  f" are known to work on this device.", file=sys.stderr)
+        # 1.4.1 has the same build name as 1.3.3, but only 1.4.1 ships this file
+        if (wifi / "license.pfm").is_file():
+            warn("this release ships license.pfm, like stock 1.4.1. The Wi-Fi firmware of 1.4.1 does"
+                 " not start with this port, so the image would have no Wi-Fi. Use 1.3.3.")
 
         q6dir = files / "lib/firmware/ath12k/IPQ5332/hw1.0"
         qdir = files / "lib/firmware/ath12k/QCN9274/hw2.0"

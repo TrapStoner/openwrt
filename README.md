@@ -121,17 +121,17 @@ It worked if the output contains `overlay matches the pinned 1.3.3 result`.
 | `-r`, `--region CODE` | `list`, `fetch` | TP-Link site to look at, for example `uk` (default), `de` or `ca`. `fetch` uses it only with the three options below |
 | `--latest` | `fetch` | newest release on the site |
 | `-n`, `--number N` | `fetch` | entry number from `list` |
-| `-m`, `--match TEXT` | `fetch` | the one entry that contains this text, for example `1.4.1` |
+| `-m`, `--match TEXT` | `fetch` | the one entry that contains this text, for example `1.3.3` |
 | `-h`, `--help` | all | built-in help |
 
 Releases picked with `--latest`, `--number` or `--match` are not checked against a known hash. To use
 one, run `prepare` with the downloaded file. A hash that does not match only prints a warning.
 
 ```sh
-# example: stock 1.4.1 from the Canadian site. Its 2.4 GHz firmware starts, MLO is untested
-./scripts/be550v2-blobs.py list -r ca
-./scripts/be550v2-blobs.py fetch -r ca -m 1.4.1
-./scripts/be550v2-blobs.py prepare "dl/be550v2-blobs/Archer BE550v2_1.4.1_261105.zip" \
+# example: pick stock 1.3.3 from the list of the UK site
+./scripts/be550v2-blobs.py list -r uk
+./scripts/be550v2-blobs.py fetch -r uk -m 1.3.3
+./scripts/be550v2-blobs.py prepare "dl/be550v2-blobs/Archer BE550_V2_260623.zip" \
     --decrypt ../tplink_decrypt/build/tplink_decrypt
 ```
 
@@ -139,8 +139,10 @@ one, run `prepare` with the downloaded file. A hash that does not match only pri
 
 - **Other releases:** `--version 1.3.1` also works. If the download fails, get the zip from TP-Link
   yourself and run `prepare <file.zip> --decrypt ...`.
-- **Do not use anything older than 1.3.1.** The router rejects that firmware, and some of those
-  releases crash the kernel at boot.
+- **Do not use anything older than 1.3.1.** That firmware does not start with this port, and some of
+  those releases crash the kernel at boot.
+- **Do not use 1.4.1 either.** Its firmware does not start on either Wi-Fi chip with this port, so the
+  image has no Wi-Fi at all. Newer releases are untested.
 - **The version your router runs now does not matter here.** The files go into the OpenWrt image.
 - **Do not share the images you build.** They contain TP-Link's proprietary files.
 
