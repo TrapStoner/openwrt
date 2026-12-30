@@ -440,8 +440,9 @@ should always be there to help. U-Boot also has a TP-Link recovery web server, w
 
 ## Upstream
 
-A reduced version of this port is submitted to OpenWrt as [PENDING], on top of the IPQ53xx subtarget
-in [#23161](https://github.com/openwrt/openwrt/pull/23161).
+A reduced version of this port is submitted to OpenWrt as
+[#28115](https://github.com/openwrt/openwrt/pull/28115), on top of the IPQ53xx subtarget in
+[#23161](https://github.com/openwrt/openwrt/pull/23161).
 
 It is not reduced by choice. The missing parts depend on things that are not mine to decide:
 
